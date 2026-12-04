@@ -67,6 +67,18 @@ function stageCover(state, world) {
   state.hull = 64;
   state.flareIn = 42;
   state.popups = []; // no stray hit popups on the cover frame
+  // The long cyan wake: the approach the pilot just flew, arcing in from
+  // the upper left to the ship's staged position.
+  const sx = state.ship.x;
+  const sy = state.ship.y;
+  state.ship.trail = [];
+  for (let i = 0; i < 26; i++) {
+    const t = i / 25;
+    state.ship.trail.push({
+      x: sx - 380 * (1 - t) * (1 - t),
+      y: sy - 90 * (1 - t) + 30 * t * (1 - t),
+    });
+  }
   state.mode = 'fly';
 }
 

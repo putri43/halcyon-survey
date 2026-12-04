@@ -297,9 +297,9 @@ function drawShip(ctx, ship, state) {
   // Wake: fading cyan trail of past positions.
   if (ship.trail.length > 1) {
     for (let i = 1; i < ship.trail.length; i++) {
-      const a = (i / ship.trail.length) * 0.55;
+      const a = (i / ship.trail.length) * 0.75;
       ctx.strokeStyle = `rgba(34, 211, 238, ${a})`;
-      ctx.lineWidth = 1 + (i / ship.trail.length) * 5;
+      ctx.lineWidth = 1.5 + (i / ship.trail.length) * 6;
       ctx.beginPath();
       ctx.moveTo(ship.trail[i - 1].x, ship.trail[i - 1].y);
       ctx.lineTo(ship.trail[i].x, ship.trail[i].y);
