@@ -173,13 +173,9 @@ function drawSite(ctx, site, state) {
     ctx.arc(site.x, site.y, ringR, -Math.PI / 2, -Math.PI / 2 + site.scan * Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
-    // Percentage on the tether midpoint, clear of the site and the side panels.
-    const midX = (state.ship.x + site.x) / 2;
-    const midY = (state.ship.y + site.y) / 2 - 12;
-    ctx.fillStyle = '#facc15';
-    ctx.font = 'bold 17px "Segoe UI", system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(`SCANNING ${Math.round(site.scan * 100)}%`, midX, midY);
+    // The percentage is drawn in a separate pass after the ship (see
+    // drawScanPercent): here the label sat under the ship's nose and read
+    // "CANNING 75%" on the cover shot. The tether stays here, under the ship.
     // Tether: dashed gold line from ship to site.
     ctx.strokeStyle = 'rgba(250, 204, 21, 0.8)';
     ctx.lineWidth = 2;
@@ -403,6 +399,32 @@ function drawFlareWash(ctx, state) {
   ctx.fillRect(0, 52, VIEW_W, 388);
 }
 
+// Scan progress, drawn after the ship so the label sits on top of the scene
+// and is never covered by the ship's nose. It rides the tether midpoint,
+// nudged toward the site so the pill clears the ship.
+function drawScanPercent(ctx, world, state) {
+  const site = state.scanTarget;
+  if (!site || site.scanned) return;
+  const pct = Math.round(site.scan * 100);
+  if (pct <= 0) return;
+  const dx = site.x - state.ship.x;
+  const dy = site.y - state.ship.y;
+  const dist = Math.hypot(dx, dy) || 1;
+  const midX = (state.ship.x + site.x) / 2 + (dx / dist) * 40;
+  const midY = (state.ship.y + site.y) / 2 - 12 + (dy / dist) * 40;
+  const scanText = `SCANNING ${pct}%`;
+  ctx.font = 'bold 17px "Segoe UI", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  const tw = ctx.measureText(scanText).width;
+  ctx.fillStyle = 'rgba(2, 6, 23, 0.88)';
+  ctx.fillRect(midX - tw / 2 - 10, midY - 17, tw + 20, 24);
+  ctx.strokeStyle = 'rgba(250, 204, 21, 0.6)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(midX - tw / 2 - 10, midY - 17, tw + 20, 24);
+  ctx.fillStyle = '#facc15';
+  ctx.fillText(scanText, midX, midY);
+}
+
 // --- the whole playfield ----------------------------------------------------
 
 export function drawPlayfield(ctx, world, state) {
@@ -412,6 +434,7 @@ export function drawPlayfield(ctx, world, state) {
   for (const p of world.pickups) drawPickup(ctx, p);
   for (const rock of world.rocks) drawRock(ctx, rock);
   if (state.ship.alive) drawShip(ctx, state.ship, state);
+  drawScanPercent(ctx, world, state);
   drawPopups(ctx, state);
   drawFlareWash(ctx, state);
 }

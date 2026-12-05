@@ -69,7 +69,9 @@ export function scanMultiplier(state) {
 }
 
 export function multiplierText(state) {
-  return `SCAN x${scanMultiplier(state)} = SITES ${Math.max(1, state.sitesDone)} x RIG ${state.rigMult ?? 1}`;
+  // The sites count is the true count: in v2 it read SITES 1 with DATA 0/5,
+  // because the formula floors the multiplier at 1 for the first site.
+  return `SCAN x${scanMultiplier(state)} = SITES ${state.sitesDone} x RIG ${state.rigMult ?? 1}`;
 }
 
 // Floating score popups drift up and fade.

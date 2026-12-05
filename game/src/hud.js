@@ -3,7 +3,7 @@
 // and line of text the judge reads, laid out so it survives a small render.
 
 import { VIEW_W, VIEW_H, GAME_NAME, SHIP_NAME, RULE_LINE } from './config.js';
-import { multiplierText } from './scan.js';
+import { multiplierText, scanMultiplier } from './scan.js';
 import { formatClock, formatLogTime } from './survey-log.js';
 import { shipSpeed } from './flight.js';
 
@@ -38,6 +38,23 @@ function fitText(ctx, text, maxWidth) {
   while (t.length > 4 && ctx.measureText(t + '…').width > maxWidth) {
     t = t.slice(0, -1);
   }
+  return t + '…';
+}
+
+// Shorten text at a word boundary until it fits maxWidth at the current font.
+// Cutting mid-word ("FROZEN OC…") reads as a broken UI; a whole-word cut
+// ("FROZEN OCEAN…") reads as a summary. Falls back to a short cut when even
+// the first word alone does not fit.
+function fitWords(ctx, text, maxWidth) {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  const words = text.split(' ');
+  let t = '';
+  for (const w of words) {
+    const next = t ? t + ' ' + w : w;
+    if (ctx.measureText(next + '…').width > maxWidth) break;
+    t = next;
+  }
+  if (!t) t = words[0].slice(0, 4);
   return t + '…';
 }
 
@@ -161,12 +178,15 @@ export function drawDiscoveryLog(ctx, state) {
     ctx.fillText('FLY INTO A RING', x + 10, y + 62);
     ctx.fillText('AND HOLD STILL.', x + 10, y + 80);
   } else {
+    // No timestamp here: the panel is only 200px wide and the clock ate the
+    // find ("AURELIA SHOALS —…" on the first v3 cover). The timestamped
+    // record is the expedition log in the bottom deck; this panel is the
+    // what-was-found list, so the text gets the full width and each line now
+    // shows the site and the start of the find.
     lines.forEach((entry, i) => {
-      ctx.fillStyle = '#facc15';
-      ctx.fillText(formatLogTime(entry.t), x + 10, y + 40 + i * 17);
       ctx.fillStyle = '#e2e8f0';
-      const text = entry.text.length > 26 ? entry.text.slice(0, 26) + '…' : entry.text;
-      ctx.fillText(text, x + 52, y + 40 + i * 17);
+      // Whole-word cut: the discovery is named, never chopped mid-word.
+      ctx.fillText(fitWords(ctx, entry.text, 180), x + 10, y + 40 + i * 17);
     });
   }
 }
@@ -205,57 +225,81 @@ export function drawBottomDeck(ctx, world, state) {
   ctx.lineTo(VIEW_W, y + 0.5);
   ctx.stroke();
 
-  // Left: expedition log, 3–4 timestamped lines.
-  panel(ctx, 12, y + 10, 420, 150, 'EXPEDITION LOG');
+  // The deck fills the frame to the footer: the panels run 450–674, so no
+  // empty navy band is left between the deck and the rule strip. (v2 left
+  // rows 600–694 with zero drawn pixels in every screenshot.)
+  const panelH = 224;
+
+  // Left: expedition log, five timestamped lines now that the panel is taller.
+  // The log is the survey record; the lines it does not yet hold are the
+  // sites still to chart, shown grey — so the panel is full from the first
+  // minute of a run to the last, and the five sites are always named.
+  panel(ctx, 12, y + 10, 420, panelH, 'EXPEDITION LOG');
   ctx.font = '12px "Segoe UI", system-ui, sans-serif';
   ctx.textAlign = 'left';
-  const entries = state.log.slice(-4);
-  if (entries.length === 0) {
+  const shown = state.log.slice(-5).map((e) => ({ t: e.t, text: e.text, done: true }));
+  for (const site of world.sites) {
+    if (shown.length >= 5) break;
+    if (!site.scanned) shown.push({ t: null, text: `${site.name} — UNSURVEYED`, done: false });
+  }
+  if (shown.length === 0) {
     ctx.fillStyle = '#64748b';
     ctx.fillText('AWAITING FIRST DISCOVERY…', 24, y + 52);
   } else {
-    entries.forEach((e, i) => {
-      ctx.fillStyle = '#facc15';
-      ctx.fillText(formatLogTime(e.t), 24, y + 48 + i * 20);
-      ctx.fillStyle = '#e2e8f0';
-      ctx.fillText(fitText(ctx, e.text, 330), 82, y + 48 + i * 20);
+    shown.forEach((e, i) => {
+      if (e.t !== null) {
+        ctx.fillStyle = '#facc15';
+        ctx.fillText(formatLogTime(e.t), 24, y + 48 + i * 22);
+      } else {
+        ctx.fillStyle = '#64748b';
+        ctx.fillText('○', 24, y + 48 + i * 22);
+      }
+      ctx.fillStyle = e.done ? '#e2e8f0' : '#64748b';
+      ctx.fillText(fitWords(ctx, e.text, 330), 82, y + 48 + i * 22);
     });
   }
   // Multiplier, written live under the log.
   ctx.fillStyle = '#facc15';
   ctx.font = 'bold 15px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText(multiplierText(state), 24, y + 142);
+  ctx.fillText(multiplierText(state), 24, y + 206);
 
-  // Centre: the rule + the control strip + the nearest threat.
-  panel(ctx, 444, y + 10, 420, 150, 'FLIGHT MANUAL');
+  // Centre: the rule + the control strip + the scoring formula + the nearest threat.
+  panel(ctx, 444, y + 10, 420, panelH, 'FLIGHT MANUAL');
   ctx.textAlign = 'left';
   ctx.fillStyle = '#f8fafc';
   ctx.font = 'bold 13px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText('FUEL IS SCORE — EVERY LITRE LEFT', 456, y + 42);
-  ctx.fillText('AT THE END IS POINTS, FLY THRIFTY', 456, y + 60);
+  ctx.fillText('FUEL IS SCORE — EVERY LITRE LEFT', 456, y + 44);
+  ctx.fillText('AT THE END IS POINTS, FLY THRIFTY', 456, y + 62);
   ctx.fillStyle = '#94a3b8';
   ctx.font = '12px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText('WASD / ARROWS — THRUST    HOLD STILL IN A RING — SCAN', 456, y + 84);
-  ctx.fillText('DOCK AT THE GOLD DEPOT — REFUEL +40    E — TAKE RIG', 456, y + 104);
+  ctx.fillText('WASD / ARROWS — THRUST    HOLD STILL IN A RING — SCAN', 456, y + 90);
+  ctx.fillText('DOCK AT THE GOLD DEPOT — REFUEL +40    E — TAKE RIG', 456, y + 110);
+  ctx.fillStyle = '#facc15';
+  ctx.font = 'bold 13px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText('SCORE = SITES x MULT + FUEL LEFT x 100', 456, y + 138);
   ctx.fillStyle = '#f97316';
   ctx.font = 'bold 15px "Segoe UI", system-ui, sans-serif';
   const threat = state.scanTarget
     ? `NEAREST THREAT: SOLAR FLARE IN ${formatClock(Math.max(0, state.flareIn))}`
     : `SOLAR FLARE IN ${formatClock(Math.max(0, state.flareIn))}`;
-  ctx.fillText(`⚠ ${threat}`, 456, y + 128);
+  ctx.fillText(`⚠ ${threat}`, 456, y + 166);
   ctx.fillStyle = '#e2e8f0';
   ctx.font = '12px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText(`RIG: ${state.rigName}   —   FUEL LEFT x100 AT THE END`, 456, y + 148);
+  ctx.fillText(`RIG: ${state.rigName}   —   FUEL LEFT x100 AT THE END`, 456, y + 192);
 
   // Right: the death book — one line per death, newest first.
-  panel(ctx, 876, y + 10, 392, 150, 'WHY YOU DIED · NEWEST FIRST');
+  panel(ctx, 876, y + 10, 392, panelH, 'WHY YOU DIED · NEWEST FIRST');
   ctx.textAlign = 'left';
   ctx.font = '12px "Segoe UI", system-ui, sans-serif';
   state.deaths.forEach((d, i) => {
     ctx.fillStyle = '#f87171';
     const line = `${d.wave} ${d.cause} — ${d.text}`;
-    ctx.fillText(fitText(ctx, line, 368), 888, y + 52 + i * 26);
+    ctx.fillText(fitWords(ctx, line, 368), 888, y + 52 + i * 30);
   });
+  // The run's own line, at the foot of the book.
+  ctx.fillStyle = '#64748b';
+  ctx.font = '12px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText(`RUN ${state.runNo} · ${SHIP_NAME} · SECTOR AURELIA`, 888, y + 206);
 
   // Footer strip: the one rule, in capitals, across the bottom.
   ctx.fillStyle = '#0f172a';
@@ -283,29 +327,40 @@ export function drawRigChoice(ctx, state) {
   const cw = 300;
   const gap = 28;
   const total = cards.length * cw + (cards.length - 1) * gap;
+  // The multiplier this rig would leave you with — the choice is a decision
+  // only when the consequence is written on the card. A mult-1 rig after a
+  // mult-3 one cuts the scan score; the card says so, in red.
+  const curMult = scanMultiplier(state);
   cards.forEach((rig, i) => {
     const x = (VIEW_W - total) / 2 + i * (cw + gap);
     const y = 180;
     panel(ctx, x, y, cw, 190);
     ctx.fillStyle = i === 1 ? '#facc15' : '#e2e8f0';
     ctx.font = 'bold 22px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(rig.name, x + cw / 2, y + 52);
+    ctx.fillText(rig.name, x + cw / 2, y + 48);
     ctx.fillStyle = '#94a3b8';
     ctx.font = '14px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(rig.text, x + cw / 2, y + 84);
+    ctx.fillText(rig.text, x + cw / 2, y + 78);
     ctx.fillStyle = '#facc15';
     ctx.font = 'bold 18px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(`SCAN MULTIPLIER x${rig.mult}`, x + cw / 2, y + 122);
+    ctx.fillText(`SCAN MULTIPLIER x${rig.mult}`, x + cw / 2, y + 112);
+    const nextMult = Math.max(1, state.sitesDone) * rig.mult;
+    ctx.font = 'bold 15px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = nextMult > curMult ? '#facc15' : nextMult < curMult ? '#f87171' : '#94a3b8';
+    ctx.fillText(`SCAN x${curMult} → x${nextMult}`, x + cw / 2, y + 138);
     ctx.fillStyle = '#e2e8f0';
     ctx.font = 'bold 15px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(`PRESS ${i + 1} TO FIT`, x + cw / 2, y + 158);
+    ctx.fillText(`PRESS ${i + 1} TO FIT`, x + cw / 2, y + 164);
   });
+  // The E hint sits between the subtitle and the cards — in v2 it was drawn
+  // at y=405, straight over the ship. The fitted-rig line sits left, clear
+  // of the site labels on the right.
   ctx.fillStyle = '#94a3b8';
   ctx.font = '13px "Segoe UI", system-ui, sans-serif';
-  ctx.textAlign = 'left';
-  ctx.fillText('RIGS FITTED SO FAR: ' + state.rigName, 950, 405);
   ctx.textAlign = 'center';
-  ctx.fillText('OR PRESS E TO FIT THE FIRST RIG', VIEW_W / 2, 405);
+  ctx.fillText('OR PRESS E TO FIT THE FIRST RIG', VIEW_W / 2, 170);
+  ctx.textAlign = 'left';
+  ctx.fillText('RIGS FITTED SO FAR: ' + state.rigName, 160, 405);
 }
 
 export function drawHangar(ctx, state) {

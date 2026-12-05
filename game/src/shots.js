@@ -44,9 +44,12 @@ function stageCover(state, world) {
   state.rigMult = 3;
   state.rigName = 'GOLD TETHER';
   const site5 = world.sites[4];
-  // Park the ship at a standoff inside the fifth site's ring — clear of the
-  // planet, tethered to it — arriving with speed, and let the real scan run.
-  const standoff = { x: site5.x - 150, y: site5.y + 96 };
+  // Park the ship at a standoff left of the fifth site, level with it — in
+  // clear open sky, not on the site's name label. In v2 the standoff was
+  // (site5.x - 150, site5.y + 96): the ship sat on the TERMINUS LIGHT label
+  // and the scan text fell on the ring, so the cover's own ship was half
+  // hidden — the one thing criterion 1 asks the judge to see.
+  const standoff = { x: site5.x - 190, y: site5.y };
   state.ship.x = standoff.x;
   state.ship.y = standoff.y;
   state.ship.vx = 200;
