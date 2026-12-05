@@ -45,6 +45,15 @@ if (shotName) {
   state.mode = 'hangar';
 }
 
+// Play-test handle: inert unless ?debug=1. Lets a driver read live state
+// (ship, sites, rig offer) while still steering with real key events.
+if (params.get('debug') === '1') {
+  window.__game = {
+    get state() { return state; },
+    get world() { return world; },
+  };
+}
+
 // --- input ---------------------------------------------------------------
 
 const keys = { up: false, down: false, left: false, right: false };
@@ -65,6 +74,10 @@ window.addEventListener('keydown', (e) => {
   if (state.mode === 'rig' && ['1', '2', '3'].includes(k)) {
     const rig = state.rigChoices[Number(k) - 1];
     if (rig) takeRig(state, rig);
+  }
+  // E takes the first offered rig — the manual says "E — TAKE RIG".
+  if (k === 'e' && state.mode === 'rig' && state.rigChoices.length) {
+    takeRig(state, state.rigChoices[0]);
   }
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
 });

@@ -68,7 +68,9 @@ export function buildWorld(seed) {
   return { sites, rocks, depot, pickups, particles, stars, seed };
 }
 
-// Move the drifting things one fixed step. Rocks wrap at the edges.
+// Move the drifting things one fixed step. Rocks wrap at the edges of the
+// belt band (y 320..520) so the belt stays in the lower playfield — the old
+// band (40..460) teleported rocks spawned at y 460..520 straight to the top.
 export function stepWorld(world, dt) {
   for (const rock of world.rocks) {
     rock.x += rock.vx * dt;
@@ -76,8 +78,8 @@ export function stepWorld(world, dt) {
     rock.rot += rock.spin * dt;
     if (rock.x < -40) rock.x = VIEW_W + 40;
     if (rock.x > VIEW_W + 40) rock.x = -40;
-    if (rock.y < 40) rock.y = 440;
-    if (rock.y > 460) rock.y = 40;
+    if (rock.y < 320) rock.y = 520;
+    if (rock.y > 520) rock.y = 320;
   }
   for (const p of world.particles) {
     p.x += p.vx * dt;

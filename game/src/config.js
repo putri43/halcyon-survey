@@ -47,8 +47,8 @@ export const SITES = [
     id: 'pale',
     name: 'PALE CHOIR',
     kind: 'storm',
-    x: 1080,
-    y: 210,
+    x: 985,
+    y: 140,
     r: 46,
     find: 'ANCIENT STAR CHART RECOVERED',
     points: 1500,
@@ -79,7 +79,7 @@ export const RIGS = [
   { name: 'ECHO CHART', text: 'MINIMAP SHOWS ALL SITES', mult: 1 },
   { name: 'HOT LANCE', text: 'BREAK ROCKS FOR FUEL', mult: 2 },
   { name: 'QUIET DRIVE', text: 'SCAN NEVER BREAKS ON DRIFT', mult: 3 },
-  { name: 'LUCKY SEVEN', text: 'EVERY 7TH SCAN PAYS DOUBLE', mult: 2 },
+  { name: 'LUCKY SEVEN', text: 'EVERY 3RD SITE PAYS DOUBLE', mult: 2 },
 ];
 
 // Tuning for the one rule: fuel is score, so thrust must cost.
@@ -94,6 +94,12 @@ export const TUNE = {
   flarePeriodSec: 90, // seconds between solar flares
   flareDamage: 18, // hull lost if caught in the open
   rockDamage: 9, // hull lost per asteroid hit
+  rockCooldownSec: 0.8, // grace after a rock hit: one contact, one hit
+  rockPush: 64, // shove after a rock hit: clears the worst overlap (30+16)
+  rockKick: 140, // velocity kick away from the rock, px/s
+  magnetRange: 260, // MAGNET SCOOP pulls pickups inside this radius
+  magnetPull: 150, // px/s a pickup drifts toward the ship
+  hotLanceFuel: 4, // litres from a rock broken by HOT LANCE
   depotRefuel: 40, // litres from one depot visit
   fuelCellBonus: 6, // litres from a floating fuel cell
   scorePerFuelLeft: 100, // the rule: each litre left is 100 points

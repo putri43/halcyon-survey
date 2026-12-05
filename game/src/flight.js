@@ -38,9 +38,11 @@ export function stepFlight(ship, input, state, dt) {
     // Nose follows the thrust direction.
     ship.angle = Math.atan2(ay, ax) + Math.PI / 2;
   }
-  // Drift: velocity decays slowly, never to zero on its own.
-  ship.vx *= TUNE.drag;
-  ship.vy *= TUNE.drag;
+  // Drift: velocity decays slowly, never to zero on its own. ION SAIL
+  // removes the decay: the ship coasts forever without burning fuel.
+  const drag = state.rigDrag ?? TUNE.drag;
+  ship.vx *= drag;
+  ship.vy *= drag;
   const speed = Math.hypot(ship.vx, ship.vy);
   if (speed > TUNE.maxSpeed) {
     ship.vx = (ship.vx / speed) * TUNE.maxSpeed;

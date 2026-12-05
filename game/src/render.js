@@ -197,14 +197,17 @@ function drawSite(ctx, site, state) {
   }
   ctx.setLineDash([]);
 
-  // Site label.
-  ctx.fillStyle = site.scanned ? '#4ade80' : '#e2e8f0';
-  ctx.font = 'bold 13px "Segoe UI", system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(site.name, site.x, site.y + ringR + 18);
-  ctx.fillStyle = 'rgba(226, 232, 240, 0.75)';
-  ctx.font = '11px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText(site.scanned ? 'CHARTED ✓' : 'UNSURVEYED', site.x, site.y + ringR + 34);
+  // Site label — hidden in the hangar, where the title and contract card
+  // would cover it; the planets themselves stay visible.
+  if (state.mode !== 'hangar') {
+    ctx.fillStyle = site.scanned ? '#4ade80' : '#e2e8f0';
+    ctx.font = 'bold 13px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(site.name, site.x, site.y + ringR + 18);
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.75)';
+    ctx.font = '11px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(site.scanned ? 'CHARTED ✓' : 'UNSURVEYED', site.x, site.y + ringR + 34);
+  }
 }
 
 // --- rocks, depot, pickups -------------------------------------------------

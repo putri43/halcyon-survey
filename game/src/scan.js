@@ -20,12 +20,14 @@ export function stepScan(state, world, dt) {
       best = site;
     }
   }
-  state.scanTarget = best && bestDist < TUNE.scanRange ? best : null;
+  state.scanTarget = best && bestDist < TUNE.scanRange * (state.rigScanRangeFactor ?? 1) ? best : null;
   if (!state.scanTarget) return null;
   const speed = shipSpeed(ship);
-  // Drifting fast frays the tether: scanning slows while moving.
-  const moveFactor = speed > 60 ? TUNE.scanMovePenalty : 1;
-  const rigFactor = state.rigScanFactor ?? 1;
+  // Drifting fast frays the tether: scanning slows while moving — unless
+  // QUIET DRIVE is fitted, which is exactly what its card promises.
+  const moveFactor = state.rigName === 'QUIET DRIVE' ? 1 : speed > 60 ? TUNE.scanMovePenalty : 1;
+  // GOLD TETHER doubles scan speed while moving, as its card says.
+  const rigFactor = state.rigName === 'GOLD TETHER' && speed > 60 ? 2 : 1;
   state.scanTarget.scan = Math.min(
     1,
     state.scanTarget.scan + TUNE.scanSpeed * moveFactor * rigFactor * dt,
@@ -35,7 +37,9 @@ export function stepScan(state, world, dt) {
     site.scanned = true;
     state.sitesDone += 1;
     const mult = scanMultiplier(state);
-    const gained = site.points * mult;
+    // DEEP SCANNER pays +500 per site; LUCKY SEVEN doubles every 3rd site.
+    const base = site.points * mult + (state.rigSiteBonus ?? 0);
+    const gained = state.rigName === 'LUCKY SEVEN' && state.sitesDone % 3 === 0 ? base * 2 : base;
     state.score += gained;
     state.popups.push({
       x: site.x,

@@ -20,10 +20,13 @@ export function newState(seed) {
     hiScore: 1402900,
     sitesDone: 0,
     rigMult: 1,
-    rigScanFactor: 1,
     rigFuelFactor: 1,
+    rigScanRangeFactor: 1, // LONG LENS widens the scan ring
+    rigSiteBonus: 0, // DEEP SCANNER pays +500 per site
+    rigDrag: TUNE.drag, // ION SAIL removes drag: drift costs no fuel
+    rigMagnet: false, // MAGNET SCOOP pulls pickups toward the ship
     rigName: 'STOCK RIG',
-    ship: newShip(640, 400),
+    ship: newShip(640, 260), // clear of the belt: the first leg is open sky
     scanTarget: null,
     flareIn: TUNE.flarePeriodSec, // seconds until the next solar flare
     flareFlash: 0, // 0..1 while a flare is washing the sector
@@ -32,6 +35,7 @@ export function newState(seed) {
     deaths: seedDeathBook(),
     pendingRig: false,
     rigChoices: [],
+    rockCooldown: 0, // seconds of grace after a rock hit: one contact, one hit
     gameOverReason: '',
     finalScore: 0,
   };
@@ -58,20 +62,37 @@ export function stepGame(state, world, input, dt) {
     state.log.push({ t: state.clock, text: 'SOLAR FLARE — HULL TOOK THE WASH' });
   }
 
-  // Rocks hurt when they touch the ship.
+  // Rocks hurt when they touch the ship. HOT LANCE breaks them instead.
+  // After a hit the ship gets a short grace window, so holding thrust into
+  // one rock costs one hit per approach, not a grind while pinned to it.
+  if (state.rockCooldown > 0) state.rockCooldown = Math.max(0, state.rockCooldown - dt);
+  const broken = [];
   for (const rock of world.rocks) {
     const d = Math.hypot(rock.x - state.ship.x, rock.y - state.ship.y);
     if (d < rock.r + 16 && state.ship.alive) {
-      damageHull(state, TUNE.rockDamage, 'ASTEROID', `CLIPPED BY A ROCK NEAR ${nearestSiteName(world, state.ship)}`);
-      // Shove the ship clear so one rock cannot kill twice in a tick.
-      const push = 26;
+      if (state.rigName === 'HOT LANCE') {
+        broken.push(rock);
+        state.fuel = Math.min(100, state.fuel + TUNE.hotLanceFuel);
+        state.popups.push({ x: rock.x, y: rock.y - 20, text: `+${TUNE.hotLanceFuel} FUEL — ROCK BROKEN`, life: 1.4, max: 1.4 });
+        state.log.push({ t: state.clock, text: `HOT LANCE BROKE A ROCK — +${TUNE.hotLanceFuel} FUEL` });
+        continue;
+      }
+      if (state.rockCooldown > 0) continue;
+      state.rockCooldown = TUNE.rockCooldownSec;
+      // PLATED HULL halves the hit, like FLARE SHIELD halves a flare.
+      const dmg = state.rigName === 'PLATED HULL' ? Math.floor(TUNE.rockDamage / 2) : TUNE.rockDamage;
+      damageHull(state, dmg, 'ASTEROID', `CLIPPED BY A ROCK NEAR ${nearestSiteName(world, state.ship)}`);
+      // Shove the ship fully clear: the push beats the worst overlap
+      // (biggest rock 30 + ship 16 = 46), so one rock cannot grind the hull.
+      const push = TUNE.rockPush;
       const ang = Math.atan2(state.ship.y - rock.y, state.ship.x - rock.x);
       state.ship.x += Math.cos(ang) * push;
       state.ship.y += Math.sin(ang) * push;
-      state.ship.vx += Math.cos(ang) * 120;
-      state.ship.vy += Math.sin(ang) * 120;
+      state.ship.vx += Math.cos(ang) * TUNE.rockKick;
+      state.ship.vy += Math.sin(ang) * TUNE.rockKick;
     }
   }
+  if (broken.length) world.rocks = world.rocks.filter((r) => !broken.includes(r));
 
   // The depot refuels once per visit; floating cells top the tank up.
   const depot = world.depot;
@@ -84,7 +105,14 @@ export function stepGame(state, world, input, dt) {
   }
   for (const p of world.pickups) {
     if (p.taken) continue;
-    if (Math.hypot(p.x - state.ship.x, p.y - state.ship.y) < p.r + 18) {
+    const pd = Math.hypot(p.x - state.ship.x, p.y - state.ship.y);
+    // MAGNET SCOOP: pickups inside range drift toward the ship.
+    if (state.rigMagnet && pd < TUNE.magnetRange && pd > 1) {
+      const pull = (TUNE.magnetPull * dt) / pd;
+      p.x += (state.ship.x - p.x) * pull;
+      p.y += (state.ship.y - p.y) * pull;
+    }
+    if (pd < p.r + 18) {
       p.taken = true;
       if (p.kind === 'fuel') {
         state.fuel = Math.min(100, state.fuel + TUNE.fuelCellBonus);
@@ -143,11 +171,24 @@ function endRun(state, cause, text) {
 }
 
 // Take one of the three offered rigs; the multiplier changes at once.
+// Every rig does what its card promises — the old factors are reset first,
+// so a rig taken earlier stops working when a new one is fitted.
 export function takeRig(state, rig) {
   state.rigName = rig.name;
   state.rigMult = rig.mult;
+  state.rigFuelFactor = 1;
+  state.rigScanRangeFactor = 1;
+  state.rigSiteBonus = 0;
+  state.rigDrag = TUNE.drag;
+  state.rigMagnet = false;
   if (rig.name === 'THRIFT BURNER') state.rigFuelFactor = 0.5;
-  if (rig.name === 'GOLD TETHER' || rig.name === 'QUIET DRIVE') state.rigScanFactor = 2;
+  if (rig.name === 'LONG LENS') state.rigScanRangeFactor = 1.6;
+  if (rig.name === 'DEEP SCANNER') state.rigSiteBonus = 500;
+  if (rig.name === 'ION SAIL') state.rigDrag = 1;
+  if (rig.name === 'MAGNET SCOOP') state.rigMagnet = true;
+  // GOLD TETHER, QUIET DRIVE, PLATED HULL, FLARE SHIELD, ECHO CHART,
+  // HOT LANCE and LUCKY SEVEN are read by name where they act
+  // (scan.js, state.js rock/flare handling, hud.js minimap).
   state.pendingRig = false;
   state.mode = 'fly';
   state.log.push({ t: state.clock, text: `RIG FITTED — ${rig.name} (${rig.text})` });

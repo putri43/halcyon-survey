@@ -115,6 +115,8 @@ export function drawMinimap(ctx, world, state) {
   const sx = (v) => x + 12 + (v / 1280) * (w - 24);
   const sy = (v) => y + 26 + ((v - 52) / 388) * (h - 40);
   for (const site of world.sites) {
+    // Unscanned sites are hidden on the map — ECHO CHART reveals them all.
+    if (!site.scanned && state.rigName !== 'ECHO CHART') continue;
     ctx.fillStyle = site.scanned ? '#4ade80' : site === state.scanTarget ? '#facc15' : '#64748b';
     ctx.beginPath();
     ctx.arc(sx(site.x), sy(site.y), site.scanned ? 5 : 4, 0, Math.PI * 2);
@@ -302,6 +304,8 @@ export function drawRigChoice(ctx, state) {
   ctx.font = '13px "Segoe UI", system-ui, sans-serif';
   ctx.textAlign = 'left';
   ctx.fillText('RIGS FITTED SO FAR: ' + state.rigName, 950, 405);
+  ctx.textAlign = 'center';
+  ctx.fillText('OR PRESS E TO FIT THE FIRST RIG', VIEW_W / 2, 405);
 }
 
 export function drawHangar(ctx, state) {
